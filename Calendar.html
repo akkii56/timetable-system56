@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', Roboto, sans-serif; background: #f4f6f5; margin: 0; }
+    .sidebar { width: 230px; height: 100vh; position: fixed; left: 0; top: 0; background: #1a3c34; color: #fff; padding-top: 20px; }
+    .sidebar h5 { padding: 0 20px; font-weight: 600; }
+    .sidebar a { display: block; padding: 12px 20px; color: rgba(255,255,255,0.8); text-decoration: none; font-size: 14px; border-left: 3px solid transparent; }
+    .sidebar a:hover, .sidebar a.active { background: rgba(255,255,255,0.08); border-left-color: #d4af37; color: #fff; }
+    .sidebar .material-icons { font-size: 18px; vertical-align: middle; margin-right: 8px; }
+    .main { margin-left: 230px; padding: 24px 28px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    #calendar { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+    .fc-event { cursor: pointer; font-size: 12px; }
+    .fc-event.fc-event-mirror, .fc-event.fc-dragging { opacity: 0.75; }
+    #warningToast { position: fixed; top: 16px; right: 16px; z-index: 3000; max-width: 380px; }
+    .gen-log-item { border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 6px; }
+    .gen-log-item.PLACED { background: #eaf6ec; }
+    .gen-log-item.REJECTED { background: #fdecea; }
+    .gen-log-item.UNPLACED { background: #fdecea; border-left: 3px solid #c92a2a; }
+    .gen-log-item.SKIPPED { background: #fff8e1; border-left: 3px solid #d4af37; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h5><span class="material-icons">school</span> TTMS</h5>
+    <div class="mt-4">
+      <a href="?page=Dashboard"><span class="material-icons">dashboard</span>Dashboard</a>
+      <a href="?page=Calendar" class="active"><span class="material-icons">calendar_month</span>Timetable</a>
+      <a href="?page=Courses"><span class="material-icons">menu_book</span>Courses</a>
+      <a href="?page=Reports"><span class="material-icons">summarize</span>Reports</a>
+      <a href="?page=Approvals"><span class="material-icons">fact_check</span>Approvals</a>
+      <a href="?page=Settings"><span class="material-icons">settings</span>Holidays &amp; Events</a>
+      <a href="?page=Users"><span class="material-icons">manage_accounts</span>Users &amp; Logins</a>
+      <a href="?page=Login"><span class="material-icons">logout</span>Logout</a>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="toolbar">
+      <h4 class="mb-0 me-3">Timetable Builder</h4>
+      <select class="form-select form-select-sm w-auto" id="programmeSelect"></select>
+      <button class="btn btn-sm btn-outline-dark" id="addLectureBtn">
+        <span class="material-icons align-middle" style="font-size:16px;">add</span> Add Lecture
+      </button>
+      <button class="btn btn-sm text-white" style="background:#7a4ca0;" id="generateBtn">
+        <span class="material-icons align-middle" style="font-size:16px;">auto_awesome</span> Generate Timetable (AI)
+      </button>
+      <button class="btn btn-sm btn-outline-secondary" id="viewLogBtn" title="View last generation log">
+        <span class="material-icons align-middle" style="font-size:16px;">history</span>
+      </button>
+      <button class="btn btn-sm text-white" style="background:#1a3c34;" id="publishBtn">
+        <span class="material-icons align-middle" style="font-size:16px;">publish</span> Publish This Week
+      </button>
+      <div class="btn-group btn-group-sm" id="exportGroup">
+        <button class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown">
+          <span class="material-icons align-middle" style="font-size:16px;">download</span> Export
+        </button>
+        <ul class="dropdown-menu">
+          <li><button class="dropdown-item" onclick="downloadCSV()">Download CSV (this week)</button></li>
+          <li><button class="dropdown-item" onclick="openPrintView()">Print / Save as PDF</button></li>
+        </ul>
+      </div>
+      <div class="ms-auto small text-muted">
+        <span class="legend-dot" style="background:#adb5bd;"></span>Draft
+        <span class="legend-dot ms-2" style="background:#2b8a3e;"></span>Published
+        <span class="legend-dot ms-2" style="background:#d4af37;"></span>Pending Approval
+        <span class="legend-dot ms-2" style="background:#2b5f8a;"></span>Conducted
+      </div>
+    </div>
+
+    <div id="calendar"></div>
+  </div>
+
+  <div id="warningToast"></div>
+
+  <!-- Add / Edit lecture modal -->
+  <div class="modal fade" id="lectureModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title" id="modalTitle">Add Lecture</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="modalAlert" class="alert py-2 small" style="display:none;"></div>
+
+          <div class="mb-2" id="viewOnlyDetails" style="display:none;"></div>
+
+          <div id="editFields">
+            <div class="mb-2">
+              <label class="form-label small">Course</label>
+              <select class="form-select form-select-sm" id="fCourse"></select>
+            </div>
+            <div class="row">
+              <div class="col-6 mb-2">
+                <label class="form-label small">Division</label>
+                <select class="form-select form-select-sm" id="fDivision"></select>
+              </div>
+              <div class="col-6 mb-2">
+                <label class="form-label small">Faculty</label>
+                <select class="form-select form-select-sm" id="fFaculty"></select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-6 mb-2">
+                <label class="form-label small">Room</label>
+                <select class="form-select form-select-sm" id="fRoom"></select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-4 mb-2">
+                <label class="form-label small">Start Time</label>
+                <input type="time" class="form-control form-control-sm" id="fStartTime">
+              </div>
+              <div class="col-4 mb-2">
+                <label class="form-label small">End Time</label>
+                <input type="time" class="form-control form-control-sm" id="fEndTime">
+              </div>
+              <div class="col-4 mb-2">
+                <label class="form-label small d-block">Quick pick</label>
+                <div class="btn-group btn-group-sm" role="group">
+                  <button type="button" class="btn btn-outline-secondary" data-mins="60">1h</button>
+                  <button type="button" class="btn btn-outline-secondary" data-mins="90">1.5h</button>
+                  <button type="button" class="btn btn-outline-secondary" data-mins="120">2h</button>
+                </div>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small">Date</label>
+              <input type="date" class="form-control form-control-sm" id="fDate">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-sm btn-outline-danger me-auto" id="cancelLectureBtn" style="display:none;">Cancel Lecture</button>
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+          <button class="btn btn-sm text-white" style="background:#1a3c34;" id="saveLectureBtn">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI generation results / explanation log -->
+  <div class="modal fade" id="genModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title">AI Generation Results</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="genSummary" class="mb-3"></div>
+          <p class="small text-muted mb-2">Every decision the generator made, with its reasoning — placed, rejected, skipped, or unplaced.</p>
+          <div id="genLogList"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let token, role, currentProgramme, calendar, options, lectureModal, genModal, editingRowId = null;
+
+    (function init() {
+      google.script.url.getLocation(function (loc) {
+        token = (loc.parameters.token && loc.parameters.token[0]) || sessionStorage.getItem('ttms_token');
+        if (!token) { window.top.location.href = '?page=Login'; return; }
+
+        google.script.run
+          .withSuccessHandler(function (user) {
+            role = user.role;
+            sessionStorage.setItem('ttms_token', token);
+            sessionStorage.setItem('ttms_role', role);
+            sessionStorage.setItem('ttms_name', user.name);
+            sessionStorage.setItem('ttms_linkedId', user.linkedId);
+            rewriteNavLinks_();
+            startPage();
+          })
+          .withFailureHandler(function () {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          })
+          .getCurrentUser(token);
+      });
+    })();
+
+    /** Rewrites every sidebar nav link to carry the token forward, and wires the Logout
+     *  link to actually invalidate the server-side token — not just navigate away. */
+    function rewriteNavLinks_() {
+      document.querySelectorAll('.sidebar a[href^="?page="]').forEach(function (a) {
+        const href = a.getAttribute('href');
+        if (href.indexOf('page=Login') !== -1) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            google.script.run.logoutUser(token);
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          });
+          return;
+        }
+        if (href.indexOf('token=') === -1) {
+          a.setAttribute('href', href + (href.indexOf('?') !== -1 ? '&' : '?') + 'token=' + encodeURIComponent(token));
+        }
+      });
+    }
+
+    function startPage() {
+      lectureModal = new bootstrap.Modal(document.getElementById('lectureModal'));
+      genModal = new bootstrap.Modal(document.getElementById('genModal'));
+
+      google.script.run
+        .withSuccessHandler(function (programmes) {
+          const sel = document.getElementById('programmeSelect');
+          sel.innerHTML = programmes.map(function (p) { return '<option value="' + p.programmeId + '">' + p.programmeName + '</option>'; }).join('');
+          if (programmes.length) { currentProgramme = programmes[0].programmeId; loadOptionsAndCalendar(); }
+          sel.addEventListener('change', function () { currentProgramme = sel.value; loadOptionsAndCalendar(); });
+        })
+        .withFailureHandler(showToast)
+        .listProgrammes(token);
+
+      if (role === 'Faculty') {
+        document.getElementById('addLectureBtn').style.display = 'none';
+        document.getElementById('publishBtn').style.display = 'none';
+        document.getElementById('generateBtn').style.display = 'none';
+        document.getElementById('viewLogBtn').style.display = 'none';
+      }
+
+      document.getElementById('addLectureBtn').addEventListener('click', function () { openModal(null); });
+      document.getElementById('generateBtn').addEventListener('click', runGeneration);
+      document.getElementById('viewLogBtn').addEventListener('click', viewLastLog);
+      document.getElementById('publishBtn').addEventListener('click', publishWeek);
+      document.getElementById('saveLectureBtn').addEventListener('click', saveLecture);
+      document.getElementById('cancelLectureBtn').addEventListener('click', cancelCurrentLecture);
+    }
+
+    function loadOptionsAndCalendar() {
+      if (role === 'Faculty') { initCalendar(); return; }
+      google.script.run
+        .withSuccessHandler(function (opts) { options = opts; initCalendar(); })
+        .withFailureHandler(showToast)
+        .getSchedulingOptions(token, currentProgramme);
+    }
+
+    function initCalendar() {
+      const el = document.getElementById('calendar');
+      el.innerHTML = '';
+      calendar = new FullCalendar.Calendar(el, {
+        initialView: 'timeGridWeek',
+        headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+        slotMinTime: '08:30:00',
+        slotMaxTime: '17:30:00',
+        allDaySlot: false,
+        height: 'auto',
+        editable: role !== 'Faculty',
+        eventStartEditable: role !== 'Faculty',
+        eventDurationEditable: role !== 'Faculty',
+        slotDuration: '00:15:00',
+        snapDuration: '00:05:00',
+        events: function (info, success, failure) {
+          google.script.run
+            .withSuccessHandler(success)
+            .withFailureHandler(function (err) { failure(err); showToast(err); })
+            .getTimetableEvents(token, currentProgramme, info.startStr.slice(0, 10), info.endStr.slice(0, 10));
+        },
+        eventClick: function (info) { openModal(info.event); },
+        eventDrop: function (info) {
+          const d = info.event.startStr.slice(0, 10);
+          const slot = toSlotString_(info.event.start, info.event.end);
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (res.warnings.length) showToast({ message: res.warnings.join(' | ') }, 'warning');
+              calendar.refetchEvents();
+            })
+            .withFailureHandler(function (err) { showToast(err); info.revert(); })
+            .moveLecture(token, info.event.id, d, slot);
+        },
+        eventResize: function (info) {
+          const d = info.event.startStr.slice(0, 10);
+          const slot = toSlotString_(info.event.start, info.event.end);
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (res.warnings.length) showToast({ message: res.warnings.join(' | ') }, 'warning');
+              calendar.refetchEvents();
+            })
+            .withFailureHandler(function (err) { showToast(err); info.revert(); })
+            .moveLecture(token, info.event.id, d, slot);
+        }
+      });
+      calendar.render();
+    }
+
+    function toSlotString_(start, end) {
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      return pad(start.getHours()) + ':' + pad(start.getMinutes()) + '-' + pad(end.getHours()) + ':' + pad(end.getMinutes());
+    }
+
+    // ---- Modal (add / view / edit) ----
+    function openModal(event) {
+      document.getElementById('modalAlert').style.display = 'none';
+      const canEdit = role !== 'Faculty';
+      document.getElementById('editFields').style.display = canEdit ? 'block' : 'none';
+      document.getElementById('viewOnlyDetails').style.display = canEdit ? 'none' : 'block';
+      document.getElementById('cancelLectureBtn').style.display = (canEdit && event) ? 'inline-block' : 'none';
+      document.getElementById('saveLectureBtn').style.display = canEdit ? 'inline-block' : 'none';
+
+      if (event) {
+        editingRowId = event.id;
+        document.getElementById('modalTitle').textContent = event.extendedProps.courseCode + ' — ' + event.extendedProps.division;
+        document.getElementById('viewOnlyDetails').innerHTML =
+          '<p class="small mb-1"><strong>Faculty:</strong> ' + event.extendedProps.facultyName + '</p>' +
+          '<p class="small mb-1"><strong>Room:</strong> ' + event.extendedProps.room + '</p>' +
+          '<p class="small mb-1"><strong>Status:</strong> ' + event.extendedProps.status + '</p>' +
+          '<p class="small mb-1"><strong>When:</strong> ' + event.startStr.slice(0, 16).replace('T', ' ') + '</p>';
+        if (canEdit) {
+          populateSelectors();
+          document.getElementById('fCourse').value = findCourseOptionByCode_(event.extendedProps.courseCode);
+          document.getElementById('fDivision').value = event.extendedProps.division;
+          document.getElementById('fFaculty').value = event.extendedProps.facultyId;
+          document.getElementById('fRoom').value = event.extendedProps.room;
+          const slot = toSlotString_(event.start, event.end);
+          document.getElementById('fStartTime').value = slot.split('-')[0];
+          document.getElementById('fEndTime').value = slot.split('-')[1];
+          document.getElementById('fDate').value = event.startStr.slice(0, 10);
+        }
+      } else {
+        editingRowId = null;
+        document.getElementById('modalTitle').textContent = 'Add Lecture';
+        populateSelectors();
+        document.getElementById('fDate').value = new Date().toISOString().slice(0, 10);
+        suggestDefaultTimes();
+      }
+      lectureModal.show();
+    }
+
+    function findCourseOptionByCode_(code) { return code; }
+
+    function populateSelectors() {
+      const courseSel = document.getElementById('fCourse');
+      courseSel.innerHTML = options.courses.map(function (c) { return '<option value="' + c.courseCode + '">' + c.courseCode + ' — ' + c.courseName + '</option>'; }).join('');
+      document.getElementById('fDivision').innerHTML = options.divisions.map(function (d) { return '<option value="' + d + '">' + d + '</option>'; }).join('');
+      document.getElementById('fFaculty').innerHTML = options.faculty.map(function (f) { return '<option value="' + f.facultyId + '">' + f.facultyName + '</option>'; }).join('');
+      document.getElementById('fRoom').innerHTML = options.rooms.map(function (r) { return '<option value="' + r.roomNumber + '">' + r.roomNumber + ' (' + r.type + ')</option>'; }).join('');
+
+      courseSel.onchange = function () { suggestDefaultTimes(); };
+      document.querySelectorAll('#lectureModal [data-mins]').forEach(function (btn) {
+        btn.onclick = function () { applyQuickPick(Number(btn.dataset.mins)); };
+      });
+    }
+
+    /** Free time entry — the time grid is only used by the AI generator; here you can pick anything.
+     *  This just suggests a sensible starting point (1h theory / 2h lab from 09:00) which is fully editable. */
+    function suggestDefaultTimes() {
+      const course = options.courses.find(function (c) { return c.courseCode === document.getElementById('fCourse').value; });
+      if (course && course.facultyAssigned) document.getElementById('fFaculty').value = course.facultyAssigned;
+      if (!editingRowId) {
+        document.getElementById('fStartTime').value = '09:00';
+        applyQuickPick((course && course.requiresLab === 'Yes') ? 120 : 60);
+      }
+    }
+
+    function applyQuickPick(mins) {
+      const start = document.getElementById('fStartTime').value || '09:00';
+      const parts = start.split(':');
+      const startMins = Number(parts[0]) * 60 + Number(parts[1]);
+      const endMins = startMins + mins;
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      document.getElementById('fStartTime').value = start;
+      document.getElementById('fEndTime').value = pad(Math.floor(endMins / 60) % 24) + ':' + pad(endMins % 60);
+    }
+
+    function saveLecture() {
+      const startTime = document.getElementById('fStartTime').value;
+      const endTime = document.getElementById('fEndTime').value;
+      if (!startTime || !endTime) { showModalError({ message: 'Please set both a start and end time.' }); return; }
+      if (endTime <= startTime) { showModalError({ message: 'End time must be after start time.' }); return; }
+
+      const semester = (options.courses.find(function (c) { return c.courseCode === document.getElementById('fCourse').value; }) || {}).semester || '';
+      const payload = {
+        programme: currentProgramme, semester: semester,
+        courseCode: document.getElementById('fCourse').value,
+        division: document.getElementById('fDivision').value,
+        facultyId: document.getElementById('fFaculty').value,
+        roomNumber: document.getElementById('fRoom').value,
+        timeSlot: startTime + '-' + endTime,
+        date: document.getElementById('fDate').value
+      };
+
+      if (editingRowId) {
+        google.script.run
+          .withSuccessHandler(function (res) { afterSave(res); })
+          .withFailureHandler(showModalError)
+          .updateLectureAssignment(token, editingRowId, {
+            date: payload.date, timeSlot: payload.timeSlot, facultyId: payload.facultyId, roomNumber: payload.roomNumber
+          });
+      } else {
+        google.script.run
+          .withSuccessHandler(function (res) { afterSave(res); })
+          .withFailureHandler(showModalError)
+          .createLecture(token, payload);
+      }
+    }
+
+    function afterSave(res) {
+      if (res.warnings && res.warnings.length) showToast({ message: res.warnings.join(' | ') }, 'warning');
+      lectureModal.hide();
+      calendar.refetchEvents();
+    }
+
+    function cancelCurrentLecture() {
+      if (!editingRowId) return;
+      if (!confirm('Cancel this lecture?')) return;
+      google.script.run
+        .withSuccessHandler(function () { lectureModal.hide(); calendar.refetchEvents(); })
+        .withFailureHandler(showModalError)
+        .cancelLecture(token, editingRowId);
+    }
+
+    function runGeneration() {
+      const weekStart = calendar.view.currentStart.toISOString().slice(0, 10);
+      if (!confirm('Generate lectures for the week of ' + weekStart + '? This adds new Draft lectures — it will not touch anything already scheduled.')) return;
+
+      document.getElementById('generateBtn').disabled = true;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          document.getElementById('generateBtn').disabled = false;
+          renderGenerationResult(res);
+          calendar.refetchEvents();
+        })
+        .withFailureHandler(function (err) { document.getElementById('generateBtn').disabled = false; showToast(err); })
+        .generateTimetable(token, currentProgramme, weekStart);
+    }
+
+    function renderGenerationResult(res) {
+      const summary = document.getElementById('genSummary');
+      const cls = res.unplacedCount > 0 ? 'alert-warning' : 'alert-success';
+      summary.innerHTML = '<div class="alert ' + cls + ' py-2 mb-0">Placed ' + res.placedCount + ' of ' + res.totalUnits +
+        ' lecture unit(s) as Draft.' + (res.unplacedCount > 0 ? ' ' + res.unplacedCount + ' could not be placed — see below.' : '') + '</div>';
+
+      const list = document.getElementById('genLogList');
+      list.innerHTML = res.log.map(function (l) {
+        return '<div class="gen-log-item ' + l.action + '"><strong>' + l.action + '</strong> — ' + l.unit +
+          (l.slot ? ' @ ' + l.slot : '') + '<br><small>' + l.reason + '</small></div>';
+      }).join('');
+
+      genModal.show();
+    }
+
+    function viewLastLog() {
+      google.script.run
+        .withSuccessHandler(function (log) {
+          if (!log.length) { showToast({ message: 'No generation log from this session yet — run Generate Timetable first.' }, 'warning'); return; }
+          const placed = log.filter(function (l) { return l.action === 'PLACED'; }).length;
+          const unplaced = log.filter(function (l) { return l.action === 'UNPLACED'; }).length;
+          renderGenerationResult({ placedCount: placed, totalUnits: placed + unplaced, unplacedCount: unplaced, log: log });
+        })
+        .withFailureHandler(showToast)
+        .getLastGenerationLog(token);
+    }
+
+    function publishWeek() {
+      const weekStart = calendar.view.currentStart.toISOString().slice(0, 10);
+      google.script.run
+        .withSuccessHandler(function (res) { showToast({ message: 'Published ' + res.publishedCount + ' draft lecture(s).' }, 'success'); calendar.refetchEvents(); })
+        .withFailureHandler(showToast)
+        .publishTimetable(token, currentProgramme, weekStart);
+    }
+
+    function currentWeekRange_() {
+      return {
+        start: calendar.view.currentStart.toISOString().slice(0, 10),
+        end: calendar.view.currentEnd.toISOString().slice(0, 10)
+      };
+    }
+
+    function downloadCSV() {
+      const range = currentWeekRange_();
+      google.script.run
+        .withSuccessHandler(function (res) {
+          const blob = new Blob([res.csvContent], { type: 'text/csv' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = res.filename;
+          document.body.appendChild(a); a.click(); a.remove();
+          URL.revokeObjectURL(url);
+          showToast({ message: 'Downloaded ' + res.rowCount + ' lecture(s).' }, 'success');
+        })
+        .withFailureHandler(showToast)
+        .exportTimetableCSV(token, currentProgramme, range.start, range.end);
+    }
+
+    function openPrintView() {
+      const range = currentWeekRange_();
+      const url = '?page=PrintView&programme=' + encodeURIComponent(currentProgramme) + '&start=' + range.start + '&end=' + range.end + '&token=' + encodeURIComponent(token);
+      window.top.location.href = url;
+    }
+
+    function showModalError(err) {
+      const box = document.getElementById('modalAlert');
+      box.className = 'alert alert-danger py-2 small';
+      box.textContent = err.message;
+      box.style.display = 'block';
+    }
+
+    function showToast(err, type) {
+      type = type || 'danger';
+      const div = document.createElement('div');
+      div.className = 'alert alert-' + type + ' shadow-sm';
+      div.textContent = err.message || err;
+      document.getElementById('warningToast').appendChild(div);
+      setTimeout(function () { div.remove(); }, 6000);
+    }
+  </script>
+</body>
+</html>

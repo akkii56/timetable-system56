@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <style>
+    body { font-family: 'Segoe UI', Roboto, sans-serif; background: #f4f6f5; margin: 0; }
+    .sidebar { width: 230px; height: 100vh; position: fixed; left: 0; top: 0; background: #1a3c34; color: #fff; padding-top: 20px; }
+    .sidebar h5 { padding: 0 20px; font-weight: 600; }
+    .sidebar a { display: block; padding: 12px 20px; color: rgba(255,255,255,0.8); text-decoration: none; font-size: 14px; border-left: 3px solid transparent; }
+    .sidebar a:hover, .sidebar a.active { background: rgba(255,255,255,0.08); border-left-color: #d4af37; color: #fff; }
+    .sidebar .material-icons { font-size: 18px; vertical-align: middle; margin-right: 8px; }
+    .main { margin-left: 230px; padding: 28px 32px; }
+    .request-card { border: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); margin-bottom: 14px; }
+    .request-card .reason { background: #f8f9fa; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+    .sub-item { border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 6px; }
+    .sub-item.available { background: #eaf6ec; }
+    .sub-item.unavailable { background: #fdecea; opacity: 0.75; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h5><span class="material-icons">school</span> TTMS</h5>
+    <div class="mt-4">
+      <a href="?page=Dashboard"><span class="material-icons">dashboard</span>Dashboard</a>
+      <a href="?page=Approvals" class="active"><span class="material-icons">fact_check</span>Approvals</a>
+      <a href="?page=Settings"><span class="material-icons">settings</span>Holidays &amp; Events</a>
+      <a href="?page=Users"><span class="material-icons">manage_accounts</span>Users &amp; Logins</a>
+      <a href="?page=Login" id="logoutLink"><span class="material-icons">logout</span>Logout</a>
+    </div>
+  </div>
+
+  <div class="main">
+    <h4 class="mb-1">Pending Lecture Requests</h4>
+    <p class="text-muted small mb-4">Faculty cannot skip a lecture on their own — every request needs your approval or rejection here.</p>
+
+    <div id="alertBox" class="alert" style="display:none;"></div>
+    <div id="requestsContainer"><p class="text-muted">Loading...</p></div>
+  </div>
+
+  <script>
+    let token, role;
+
+    (function init() {
+      google.script.url.getLocation(function (loc) {
+        token = (loc.parameters.token && loc.parameters.token[0]) || sessionStorage.getItem('ttms_token');
+        if (!token) { window.top.location.href = '?page=Login'; return; }
+
+        google.script.run
+          .withSuccessHandler(function (user) {
+            role = user.role;
+            sessionStorage.setItem('ttms_token', token);
+            sessionStorage.setItem('ttms_role', role);
+            sessionStorage.setItem('ttms_name', user.name);
+            sessionStorage.setItem('ttms_linkedId', user.linkedId);
+            rewriteNavLinks_();
+            startPage();
+          })
+          .withFailureHandler(function () {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          })
+          .getCurrentUser(token);
+      });
+    })();
+
+    /** Rewrites every sidebar nav link to carry the token forward, and wires the Logout
+     *  link to actually invalidate the server-side token — not just navigate away. */
+    function rewriteNavLinks_() {
+      document.querySelectorAll('.sidebar a[href^="?page="]').forEach(function (a) {
+        const href = a.getAttribute('href');
+        if (href.indexOf('page=Login') !== -1) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            google.script.run.logoutUser(token);
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          });
+          return;
+        }
+        if (href.indexOf('token=') === -1) {
+          a.setAttribute('href', href + (href.indexOf('?') !== -1 ? '&' : '?') + 'token=' + encodeURIComponent(token));
+        }
+      });
+    }
+
+    function startPage() {
+      if (role !== 'Coordinator' && role !== 'SuperAdmin') {
+        document.getElementById('requestsContainer').innerHTML = '';
+        showAlert('This page is for Coordinators and Super Admins.', 'warning');
+        return;
+      }
+      loadRequests();
+    }
+
+    function loadRequests() {
+      google.script.run
+        .withSuccessHandler(renderRequests)
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getPendingRequests(token);
+    }
+
+    function renderRequests(requests) {
+      const container = document.getElementById('requestsContainer');
+      if (!requests.length) {
+        container.innerHTML = '<p class="text-muted">No pending requests. All caught up.</p>';
+        return;
+      }
+      container.innerHTML = requests.map(function (r) {
+        return '<div class="card request-card"><div class="card-body">' +
+          '<div class="d-flex justify-content-between">' +
+            '<div>' +
+              '<h6 class="mb-1">' + r.facultyName + ' — ' + r.courseCode + '</h6>' +
+              '<small class="text-muted">' + r.date + ' · ' + r.timeSlot + '</small>' +
+            '</div>' +
+            '<div>' +
+              '<button class="btn btn-sm btn-outline-dark me-2" onclick="findSubstitute(\'' + r.timetableRowId + '\',\'' + r.requestId + '\')">Find Substitute</button>' +
+              '<button class="btn btn-sm btn-success me-2" onclick="decide(\'' + r.requestId + '\',\'Approved\')">Approve</button>' +
+              '<button class="btn btn-sm btn-outline-danger" onclick="decide(\'' + r.requestId + '\',\'Rejected\')">Reject</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="reason mt-2">' + escapeHtml_(r.reason) + '</div>' +
+          '<div class="substitute-panel mt-2" id="sub-' + r.requestId + '"></div>' +
+        '</div></div>';
+      }).join('');
+    }
+
+    function findSubstitute(timetableRowId, requestId) {
+      const panel = document.getElementById('sub-' + requestId);
+      panel.innerHTML = '<p class="small text-muted">Checking availability...</p>';
+      google.script.run
+        .withSuccessHandler(function (list) {
+          if (!list.length) { panel.innerHTML = '<p class="small text-muted">No other faculty found in this programme.</p>'; return; }
+          panel.innerHTML = list.map(function (s) {
+            const tag = s.specializationMatch ? '<span class="badge bg-success me-1">spec match</span>' : '';
+            const detail = s.available
+              ? s.currentLoadHours + ' hrs/week currently'
+              : 'Not available: ' + s.blockingReasons.join('; ');
+            return '<div class="sub-item ' + (s.available ? 'available' : 'unavailable') + '">' +
+              '<strong>' + s.facultyName + '</strong> ' + tag + '<br><small>' + detail + '</small></div>';
+          }).join('') + '<p class="small text-muted mb-0 mt-1">After approving, assign the chosen substitute to a new lecture from the Timetable page.</p>';
+        })
+        .withFailureHandler(function (err) { panel.innerHTML = '<p class="small text-danger">' + err.message + '</p>'; })
+        .suggestSubstituteFaculty(token, timetableRowId);
+    }
+
+    function decide(requestId, decision) {
+      const comments = decision === 'Rejected' ? (prompt('Optional note to the faculty member for this rejection:') || '') : '';
+      google.script.run
+        .withSuccessHandler(function (res) {
+          showAlert('Request ' + decision.toLowerCase() + '. Lecture status is now "' + res.newLectureStatus + '".', 'success');
+          loadRequests();
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .decideLectureRequest(token, requestId, decision, comments);
+    }
+
+    function escapeHtml_(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alertBox');
+      box.className = 'alert alert-' + type;
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

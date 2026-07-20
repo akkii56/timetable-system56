@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <style>
+    body { font-family: 'Segoe UI', Roboto, sans-serif; background: #f4f6f5; margin: 0; }
+    .sidebar {
+      width: 230px; height: 100vh; position: fixed; left: 0; top: 0;
+      background: #1a3c34; color: #fff; padding-top: 20px;
+    }
+    .sidebar h5 { padding: 0 20px; font-weight: 600; }
+    .sidebar a {
+      display: block; padding: 12px 20px; color: rgba(255,255,255,0.8);
+      text-decoration: none; font-size: 14px; border-left: 3px solid transparent;
+    }
+    .sidebar a:hover, .sidebar a.active { background: rgba(255,255,255,0.08); border-left-color: #d4af37; color: #fff; }
+    .sidebar .material-icons { font-size: 18px; vertical-align: middle; margin-right: 8px; }
+    .main { margin-left: 230px; padding: 28px 32px; }
+    .stat-card {
+      border: none; border-radius: 14px; padding: 20px; color: #fff;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+    }
+    .stat-card .material-icons { font-size: 28px; opacity: 0.85; }
+    .stat-card .value { font-size: 28px; font-weight: 700; }
+    .bg-1 { background: linear-gradient(135deg,#1a3c34,#2d5a4c); }
+    .bg-2 { background: linear-gradient(135deg,#d4af37,#b8901f); }
+    .bg-3 { background: linear-gradient(135deg,#2b5f8a,#1c4360); }
+    .bg-4 { background: linear-gradient(135deg,#7a4ca0,#5c3680); }
+    .table thead { background: #1a3c34; color: #fff; }
+    .badge-status-Draft { background: #adb5bd; }
+    .badge-status-Published { background: #2b8a3e; }
+    .badge-status-Cancelled { background: #c92a2a; }
+    .badge-status-PendingApproval { background: #d4af37; color: #1a3c34; }
+    .badge-status-Conducted { background: #2b5f8a; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h5><span class="material-icons">school</span> TTMS</h5>
+    <div class="mt-4">
+      <a href="#" class="active"><span class="material-icons">dashboard</span>Dashboard</a>
+      <a href="?page=Calendar"><span class="material-icons">calendar_month</span>Timetable</a>
+      <a href="#"><span class="material-icons">groups</span>Faculty</a>
+      <a href="?page=Courses"><span class="material-icons">menu_book</span>Courses</a>
+      <a href="#"><span class="material-icons">meeting_room</span>Classrooms</a>
+      <a href="#"><span class="material-icons">event</span>Events</a>
+      <a href="?page=Reports"><span class="material-icons">summarize</span>Reports</a>
+      <a href="?page=MyHours"><span class="material-icons">schedule</span>My Hours &amp; Requests</a>
+      <a href="?page=Approvals"><span class="material-icons">fact_check</span>Approvals</a>
+      <a href="?page=Settings"><span class="material-icons">settings</span>Holidays &amp; Events</a>
+      <a href="?page=Users"><span class="material-icons">manage_accounts</span>Users &amp; Logins</a>
+      <a href="?page=Login" id="logoutLink"><span class="material-icons">logout</span>Logout</a>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <div>
+        <h4 class="mb-0" id="welcomeMsg">Welcome</h4>
+        <small class="text-muted" id="roleMsg"></small>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#pwModal">
+        <span class="material-icons align-middle" style="font-size:16px;">lock</span> Change Password
+      </button>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="stat-card bg-1">
+          <span class="material-icons">event_available</span>
+          <div class="value" id="statLectures">–</div>
+          <div>Today's Lectures</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="stat-card bg-2">
+          <span class="material-icons">groups</span>
+          <div class="value" id="statFaculty">–</div>
+          <div>Faculty Occupied</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="stat-card bg-3">
+          <span class="material-icons">meeting_room</span>
+          <div class="value" id="statRooms">–</div>
+          <div>Rooms Occupied</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="stat-card bg-4">
+          <span class="material-icons">celebration</span>
+          <div class="value" id="statEvents">–</div>
+          <div>Today's Events</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h6 class="mb-3">Today's Schedule</h6>
+        <table class="table table-hover align-middle">
+          <thead><tr><th>Time</th><th>Course</th><th>Faculty</th><th>Room</th><th>Division</th><th>Status</th></tr></thead>
+          <tbody id="scheduleBody">
+            <tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Change Password modal -->
+  <div class="modal fade" id="pwModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title">Change Password</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="pwAlert" class="alert py-2 small" style="display:none;"></div>
+          <div class="mb-2">
+            <label class="form-label small">Current Password</label>
+            <input type="password" class="form-control form-control-sm" id="pwCurrent">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">New Password <small class="text-muted">(at least 6 characters)</small></label>
+            <input type="password" class="form-control form-control-sm" id="pwNew">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button class="btn btn-sm text-white" style="background:#1a3c34;" id="pwSubmitBtn">Update Password</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // NOTE ON SESSIONS: Apps Script can serve each page's sandboxed content
+    // iframe from a different origin, which silently breaks sessionStorage
+    // set on a previous page. So every page carries its token in the URL
+    // (read via google.script.url.getLocation — the supported way to read
+    // query params here, since window.top.location can't be read
+    // cross-origin) and re-validates it fresh against the server on load,
+    // rather than trusting a cached copy of role/name.
+    let token, role;
+
+    (function init() {
+      // Watchdog: if nothing has resolved within 10s (hung request, CDN blocked,
+      // or google.script.url.getLocation's callback never firing for some reason),
+      // show something instead of leaving the page looking like it's just blank.
+      const watchdog = setTimeout(function () {
+        document.getElementById('welcomeMsg').textContent = 'Still loading…';
+        document.getElementById('roleMsg').innerHTML =
+          'This is taking longer than expected. <a href="javascript:location.reload()">Reload</a>, ' +
+          'or if this keeps happening, check that every file from the project was copied into ' +
+          'Apps Script under its exact name and that the web app is deployed with "Execute as: Me".';
+      }, 10000);
+
+      google.script.url.getLocation(function (loc) {
+        clearTimeout(watchdog);
+        token = (loc.parameters.token && loc.parameters.token[0]) || sessionStorage.getItem('ttms_token');
+        if (!token) { window.top.location.href = '?page=Login'; return; }
+
+        google.script.run
+          .withSuccessHandler(function (user) {
+            role = user.role;
+            sessionStorage.setItem('ttms_token', token);
+            sessionStorage.setItem('ttms_role', role);
+            sessionStorage.setItem('ttms_name', user.name);
+            sessionStorage.setItem('ttms_linkedId', user.linkedId);
+            rewriteNavLinks_();
+            startDashboard(user);
+          })
+          .withFailureHandler(function () {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          })
+          .getCurrentUser(token);
+      });
+    })();
+
+    /** Carries the token forward on every sidebar link so the next page doesn't depend on sessionStorage surviving the navigation. */
+    /** Rewrites every sidebar nav link to carry the token forward, and wires the Logout
+     *  link to actually invalidate the server-side token — not just navigate away. */
+    function rewriteNavLinks_() {
+      document.querySelectorAll('.sidebar a[href^="?page="]').forEach(function (a) {
+        const href = a.getAttribute('href');
+        if (href.indexOf('page=Login') !== -1) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            google.script.run.logoutUser(token);
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          });
+          return;
+        }
+        if (href.indexOf('token=') === -1) {
+          a.setAttribute('href', href + (href.indexOf('?') !== -1 ? '&' : '?') + 'token=' + encodeURIComponent(token));
+        }
+      });
+    }
+
+    function startDashboard(user) {
+      document.getElementById('welcomeMsg').textContent = 'Welcome, ' + user.name;
+      document.getElementById('roleMsg').textContent = user.role;
+
+      document.getElementById('pwSubmitBtn').addEventListener('click', function () {
+        const current = document.getElementById('pwCurrent').value;
+        const next = document.getElementById('pwNew').value;
+        const box = document.getElementById('pwAlert');
+        box.style.display = 'none';
+        google.script.run
+          .withSuccessHandler(function () {
+            bootstrap.Modal.getInstance(document.getElementById('pwModal')).hide();
+            document.getElementById('pwCurrent').value = '';
+            document.getElementById('pwNew').value = '';
+          })
+          .withFailureHandler(function (err) {
+            box.className = 'alert alert-danger py-2 small';
+            box.textContent = err.message;
+            box.style.display = 'block';
+          })
+          .changeMyPassword(token, current, next);
+      });
+
+      google.script.run
+        .withSuccessHandler(renderDashboard)
+        .withFailureHandler(function (err) {
+          if (err.message && err.message.indexOf('expired') !== -1) {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          } else {
+            document.getElementById('scheduleBody').innerHTML =
+              '<tr><td colspan="6" class="text-center text-danger py-4">' + err.message + '</td></tr>';
+          }
+        })
+        .getDashboardData(token);
+    }
+    function renderDashboard(data) {
+      document.getElementById('statLectures').textContent = data.todaysLectureCount;
+      document.getElementById('statFaculty').textContent = data.facultyOccupiedToday + ' / ' + data.facultyTotal;
+      document.getElementById('statRooms').textContent = data.roomsOccupiedToday + ' / ' + data.roomsTotal;
+      document.getElementById('statEvents').textContent = data.todaysEvents;
+
+      const body = document.getElementById('scheduleBody');
+      if (!data.todaysLectures.length) {
+        body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No lectures scheduled today.</td></tr>';
+        return;
+      }
+      body.innerHTML = data.todaysLectures.map(function (l) {
+        return '<tr>' +
+          '<td>' + l.time + '</td>' +
+          '<td>' + l.course + '</td>' +
+          '<td>' + l.faculty + '</td>' +
+          '<td>' + l.room + '</td>' +
+          '<td>' + l.division + '</td>' +
+          '<td><span class="badge badge-status-' + l.status + '">' + l.status + '</span></td>' +
+          '</tr>';
+      }).join('');
+    }
+  </script>
+</body>
+</html>

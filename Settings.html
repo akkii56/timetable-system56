@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <style>
+    body { font-family: 'Segoe UI', Roboto, sans-serif; background: #f4f6f5; margin: 0; }
+    .sidebar { width: 230px; height: 100vh; position: fixed; left: 0; top: 0; background: #1a3c34; color: #fff; padding-top: 20px; }
+    .sidebar h5 { padding: 0 20px; font-weight: 600; }
+    .sidebar a { display: block; padding: 12px 20px; color: rgba(255,255,255,0.8); text-decoration: none; font-size: 14px; border-left: 3px solid transparent; }
+    .sidebar a:hover, .sidebar a.active { background: rgba(255,255,255,0.08); border-left-color: #d4af37; color: #fff; }
+    .sidebar .material-icons { font-size: 18px; vertical-align: middle; margin-right: 8px; }
+    .main { margin-left: 230px; padding: 28px 32px; }
+    .card-flat { border: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+    .table thead { background: #1a3c34; color: #fff; }
+    .priority-High { background: #c92a2a; color: #fff; }
+    .priority-Medium { background: #d4af37; color: #1a3c34; }
+    .priority-Low { background: #adb5bd; color: #1a3c34; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h5><span class="material-icons">school</span> TTMS</h5>
+    <div class="mt-4">
+      <a href="?page=Dashboard"><span class="material-icons">dashboard</span>Dashboard</a>
+      <a href="?page=Calendar"><span class="material-icons">calendar_month</span>Timetable</a>
+      <a href="?page=Courses"><span class="material-icons">menu_book</span>Courses</a>
+      <a href="?page=Reports"><span class="material-icons">summarize</span>Reports</a>
+      <a href="?page=Approvals"><span class="material-icons">fact_check</span>Approvals</a>
+      <a href="?page=Settings" class="active"><span class="material-icons">settings</span>Holidays &amp; Events</a>
+      <a href="?page=Users"><span class="material-icons">manage_accounts</span>Users &amp; Logins</a>
+      <a href="?page=Login"><span class="material-icons">logout</span>Logout</a>
+    </div>
+  </div>
+
+  <div class="main">
+    <h4 class="mb-4">Holidays &amp; Events</h4>
+    <div id="alertBox" class="alert" style="display:none;"></div>
+
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="card card-flat mb-3">
+          <div class="card-body">
+            <h6 class="mb-3">Holiday Calendar <small class="text-muted fw-normal">(institution-wide)</small></h6>
+            <div id="holidayForm" class="row g-2 mb-3">
+              <div class="col-5"><input type="date" class="form-control form-control-sm" id="hDate"></div>
+              <div class="col-4"><input type="text" class="form-control form-control-sm" id="hName" placeholder="Holiday name"></div>
+              <div class="col-3">
+                <select class="form-select form-select-sm" id="hType">
+                  <option>Public</option><option>Academic</option><option>Festival</option><option>WorkingDay</option>
+                </select>
+              </div>
+              <div class="col-12"><button class="btn btn-sm btn-outline-dark w-100" id="addHolidayBtn">Add Holiday</button></div>
+            </div>
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Date</th><th>Name</th><th>Type</th><th></th></tr></thead>
+              <tbody id="holidaysBody"><tr><td colspan="4" class="text-center text-muted py-3">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="card card-flat">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="mb-0">Events</h6>
+              <select class="form-select form-select-sm w-auto" id="programmeSelect"></select>
+            </div>
+            <div id="eventForm" class="row g-2 mb-3">
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="eName" placeholder="Event name"></div>
+              <div class="col-6"><input type="date" class="form-control form-control-sm" id="eDate"></div>
+              <div class="col-3"><input type="time" class="form-control form-control-sm" id="eStart" placeholder="Start"></div>
+              <div class="col-3"><input type="time" class="form-control form-control-sm" id="eEnd" placeholder="End"></div>
+              <div class="col-3"><input type="text" class="form-control form-control-sm" id="eVenue" placeholder="Venue"></div>
+              <div class="col-3">
+                <select class="form-select form-select-sm" id="ePriority">
+                  <option>Low</option><option selected>Medium</option><option>High</option>
+                </select>
+              </div>
+              <div class="col-12"><small class="text-muted">High priority events block lectures outright; Medium/Low only warn.</small></div>
+              <div class="col-12"><button class="btn btn-sm btn-outline-dark w-100" id="addEventBtn">Add Event</button></div>
+            </div>
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Date</th><th>Event</th><th>Time</th><th>Venue</th><th>Priority</th><th></th></tr></thead>
+              <tbody id="eventsBody"><tr><td colspan="6" class="text-center text-muted py-3">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token, role, currentProgramme;
+
+    (function init() {
+      google.script.url.getLocation(function (loc) {
+        token = (loc.parameters.token && loc.parameters.token[0]) || sessionStorage.getItem('ttms_token');
+        if (!token) { window.top.location.href = '?page=Login'; return; }
+
+        google.script.run
+          .withSuccessHandler(function (user) {
+            role = user.role;
+            sessionStorage.setItem('ttms_token', token);
+            sessionStorage.setItem('ttms_role', role);
+            sessionStorage.setItem('ttms_name', user.name);
+            sessionStorage.setItem('ttms_linkedId', user.linkedId);
+            rewriteNavLinks_();
+            startPage();
+          })
+          .withFailureHandler(function () {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          })
+          .getCurrentUser(token);
+      });
+    })();
+
+    /** Rewrites every sidebar nav link to carry the token forward, and wires the Logout
+     *  link to actually invalidate the server-side token — not just navigate away. */
+    function rewriteNavLinks_() {
+      document.querySelectorAll('.sidebar a[href^="?page="]').forEach(function (a) {
+        const href = a.getAttribute('href');
+        if (href.indexOf('page=Login') !== -1) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            google.script.run.logoutUser(token);
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          });
+          return;
+        }
+        if (href.indexOf('token=') === -1) {
+          a.setAttribute('href', href + (href.indexOf('?') !== -1 ? '&' : '?') + 'token=' + encodeURIComponent(token));
+        }
+      });
+    }
+
+    function startPage() {
+      if (role !== 'Coordinator' && role !== 'SuperAdmin') {
+        showAlert('This page is for Coordinators and Super Admins.', 'warning');
+        return;
+      }
+
+      if (role !== 'SuperAdmin') {
+        document.getElementById('holidayForm').style.display = 'none';
+      }
+
+      loadHolidays();
+
+      google.script.run
+        .withSuccessHandler(function (programmes) {
+          const sel = document.getElementById('programmeSelect');
+          sel.innerHTML = programmes.map(function (p) { return '<option value="' + p.programmeId + '">' + p.programmeName + '</option>'; }).join('');
+          if (programmes.length) { currentProgramme = programmes[0].programmeId; loadEvents(); }
+          sel.addEventListener('change', function () { currentProgramme = sel.value; loadEvents(); });
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .listProgrammes(token);
+
+      document.getElementById('addHolidayBtn').addEventListener('click', addHoliday);
+      document.getElementById('addEventBtn').addEventListener('click', addEvent);
+    }
+
+    function loadHolidays() {
+      google.script.run
+        .withSuccessHandler(function (rows) {
+          const body = document.getElementById('holidaysBody');
+          if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">No holidays added.</td></tr>'; return; }
+          body.innerHTML = rows.map(function (h) {
+            const del = role === 'SuperAdmin'
+              ? '<button class="btn btn-sm btn-outline-danger" onclick="removeHoliday(\'' + h.date + '\',\'' + h.name.replace(/'/g, "\\'") + '\')">&times;</button>' : '';
+            return '<tr><td>' + h.date + '</td><td>' + h.name + '</td><td>' + h.type + '</td><td>' + del + '</td></tr>';
+          }).join('');
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getHolidays(token);
+    }
+
+    function addHoliday() {
+      const date = document.getElementById('hDate').value;
+      const name = document.getElementById('hName').value;
+      const type = document.getElementById('hType').value;
+      if (!date || !name) { alert('Date and name are required.'); return; }
+      google.script.run
+        .withSuccessHandler(function () { document.getElementById('hName').value = ''; loadHolidays(); showAlert('Holiday added.', 'success'); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .addHoliday(token, date, name, type);
+    }
+
+    function removeHoliday(date, name) {
+      if (!confirm('Remove this holiday?')) return;
+      google.script.run
+        .withSuccessHandler(function () { loadHolidays(); showAlert('Holiday removed.', 'success'); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .deleteHoliday(token, date, name);
+    }
+
+    function loadEvents() {
+      google.script.run
+        .withSuccessHandler(function (rows) {
+          const body = document.getElementById('eventsBody');
+          if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No events for this programme.</td></tr>'; return; }
+          body.innerHTML = rows.map(function (e) {
+            return '<tr><td>' + e.date + '</td><td>' + e.eventName + '</td><td>' + e.startTime + '-' + e.endTime + '</td><td>' + (e.venue || '-') + '</td>' +
+                   '<td><span class="badge priority-' + e.priority + '">' + e.priority + '</span></td>' +
+                   '<td><button class="btn btn-sm btn-outline-danger" onclick="removeEvent(\'' + e.eventName.replace(/'/g, "\\'") + '\',\'' + e.date + '\',\'' + e.startTime + '\')">&times;</button></td></tr>';
+          }).join('');
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getEvents(token, currentProgramme);
+    }
+
+    function addEvent() {
+      const event = {
+        eventName: document.getElementById('eName').value, programme: currentProgramme,
+        date: document.getElementById('eDate').value, startTime: document.getElementById('eStart').value,
+        endTime: document.getElementById('eEnd').value, venue: document.getElementById('eVenue').value,
+        priority: document.getElementById('ePriority').value
+      };
+      google.script.run
+        .withSuccessHandler(function () { document.getElementById('eName').value = ''; loadEvents(); showAlert('Event added.', 'success'); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .addEvent(token, event);
+    }
+
+    function removeEvent(eventName, date, startTime) {
+      if (!confirm('Remove this event?')) return;
+      google.script.run
+        .withSuccessHandler(function () { loadEvents(); showAlert('Event removed.', 'success'); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .deleteEvent(token, eventName, currentProgramme, date, startTime);
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alertBox');
+      box.className = 'alert alert-' + type;
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

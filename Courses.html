@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <style>
+    body { font-family: 'Segoe UI', Roboto, sans-serif; background: #f4f6f5; margin: 0; }
+    .sidebar { width: 230px; height: 100vh; position: fixed; left: 0; top: 0; background: #1a3c34; color: #fff; padding-top: 20px; }
+    .sidebar h5 { padding: 0 20px; font-weight: 600; }
+    .sidebar a { display: block; padding: 12px 20px; color: rgba(255,255,255,0.8); text-decoration: none; font-size: 14px; border-left: 3px solid transparent; }
+    .sidebar a:hover, .sidebar a.active { background: rgba(255,255,255,0.08); border-left-color: #d4af37; color: #fff; }
+    .sidebar .material-icons { font-size: 18px; vertical-align: middle; margin-right: 8px; }
+    .main { margin-left: 230px; padding: 28px 32px; }
+    .table thead { background: #1a3c34; color: #fff; }
+    .card-flat { border: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+    .load-bar { height: 6px; border-radius: 3px; background: #e9ecef; overflow: hidden; }
+    .load-bar-fill { height: 100%; background: #2b8a3e; }
+    .load-bar-fill.over { background: #c92a2a; }
+    .unassigned { color: #c92a2a; font-weight: 600; }
+    .section-row { background: #f8f9fa; }
+    .section-panel { padding: 14px 18px; border-left: 3px solid #d4af37; }
+    .section-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #eef2f0; font-size: 12px; margin-right: 4px; }
+    .expand-btn { cursor: pointer; color: #1a3c34; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h5><span class="material-icons">school</span> TTMS</h5>
+    <div class="mt-4">
+      <a href="?page=Dashboard"><span class="material-icons">dashboard</span>Dashboard</a>
+      <a href="?page=Calendar"><span class="material-icons">calendar_month</span>Timetable</a>
+      <a href="?page=Courses" class="active"><span class="material-icons">menu_book</span>Courses</a>
+      <a href="?page=Reports"><span class="material-icons">summarize</span>Reports</a>
+      <a href="?page=Approvals"><span class="material-icons">fact_check</span>Approvals</a>
+      <a href="?page=Settings"><span class="material-icons">settings</span>Holidays &amp; Events</a>
+      <a href="?page=Users"><span class="material-icons">manage_accounts</span>Users &amp; Logins</a>
+      <a href="?page=Login"><span class="material-icons">logout</span>Logout</a>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <div>
+        <h4 class="mb-0">Assign Faculty to Courses</h4>
+        <small class="text-muted">Click a course's section count to split it into different sections (e.g. Section A / B / C), each with its own faculty.</small>
+      </div>
+      <select class="form-select w-auto" id="programmeSelect"></select>
+    </div>
+
+    <div id="alertBox" class="alert" style="display:none;"></div>
+
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <div class="card card-flat">
+          <div class="card-body">
+            <h6 class="mb-3">Courses</h6>
+            <table class="table align-middle">
+              <thead><tr><th>Code</th><th>Course</th><th>Hrs/wk</th><th>Default Faculty</th><th>Sections</th><th></th></tr></thead>
+              <tbody id="coursesBody"><tr><td colspan="6" class="text-center text-muted py-3">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card card-flat">
+          <div class="card-body">
+            <h6 class="mb-3">Faculty Workload</h6>
+            <p class="small text-muted mb-3">Total hours across every course AND section they teach — a faculty member on 3 sections of one course carries 3x that course's hours.</p>
+            <div id="facultyList"><p class="text-muted small">Loading...</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assign modal (used for both course-default and section-specific assignment) -->
+  <div class="modal fade" id="assignModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title" id="assignModalTitle">Assign Faculty</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <button class="btn btn-sm btn-outline-secondary mb-3" id="suggestBtn">
+            <span class="material-icons align-middle" style="font-size:16px;">auto_awesome</span> Suggest best fit
+          </button>
+          <div id="suggestions" class="mb-3"></div>
+          <label class="form-label small">Or choose manually</label>
+          <select class="form-select" id="facultySelect"></select>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button class="btn btn-sm text-white" style="background:#1a3c34;" id="confirmAssignBtn">Assign</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit sections modal -->
+  <div class="modal fade" id="sectionsModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title">Sections — <span id="sectionsCourseLabel"></span></h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label small">Custom section list (comma-separated). Leave blank to just use the programme's default divisions.</label>
+          <input type="text" class="form-control mb-2" id="sectionsInput" placeholder="Section A, Section B, Section C">
+          <button class="btn btn-sm btn-outline-dark mb-3" id="saveSectionsBtn">Save section list</button>
+          <hr>
+          <h6 class="small">Per-section faculty</h6>
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Section</th><th>Faculty</th><th></th></tr></thead>
+            <tbody id="sectionDetailBody"></tbody>
+          </table>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let token, role, currentProgramme, assignModal, sectionsModal, allFaculty = [];
+    let assignContext = null; // { mode: 'course'|'section', courseCode, section }
+
+    (function init() {
+      google.script.url.getLocation(function (loc) {
+        token = (loc.parameters.token && loc.parameters.token[0]) || sessionStorage.getItem('ttms_token');
+        if (!token) { window.top.location.href = '?page=Login'; return; }
+
+        google.script.run
+          .withSuccessHandler(function (user) {
+            role = user.role;
+            sessionStorage.setItem('ttms_token', token);
+            sessionStorage.setItem('ttms_role', role);
+            sessionStorage.setItem('ttms_name', user.name);
+            sessionStorage.setItem('ttms_linkedId', user.linkedId);
+            rewriteNavLinks_();
+            startPage();
+          })
+          .withFailureHandler(function () {
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          })
+          .getCurrentUser(token);
+      });
+    })();
+
+    /** Rewrites every sidebar nav link to carry the token forward, and wires the Logout
+     *  link to actually invalidate the server-side token — not just navigate away. */
+    function rewriteNavLinks_() {
+      document.querySelectorAll('.sidebar a[href^="?page="]').forEach(function (a) {
+        const href = a.getAttribute('href');
+        if (href.indexOf('page=Login') !== -1) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            google.script.run.logoutUser(token);
+            sessionStorage.clear();
+            window.top.location.href = '?page=Login';
+          });
+          return;
+        }
+        if (href.indexOf('token=') === -1) {
+          a.setAttribute('href', href + (href.indexOf('?') !== -1 ? '&' : '?') + 'token=' + encodeURIComponent(token));
+        }
+      });
+    }
+
+    function startPage() {
+      if (role !== 'Coordinator' && role !== 'SuperAdmin') {
+        showAlert('This page is for Coordinators and Super Admins.', 'warning');
+        return;
+      }
+      assignModal = new bootstrap.Modal(document.getElementById('assignModal'));
+      sectionsModal = new bootstrap.Modal(document.getElementById('sectionsModal'));
+
+      google.script.run
+        .withSuccessHandler(function (programmes) {
+          const sel = document.getElementById('programmeSelect');
+          sel.innerHTML = programmes.map(function (p) { return '<option value="' + p.programmeId + '">' + p.programmeName + '</option>'; }).join('');
+          if (programmes.length) { currentProgramme = programmes[0].programmeId; loadAll(); }
+          sel.addEventListener('change', function () { currentProgramme = sel.value; loadAll(); });
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .listProgrammes(token);
+
+      document.getElementById('suggestBtn').addEventListener('click', function () {
+        const courseCode = assignContext.courseCode;
+        google.script.run
+          .withSuccessHandler(renderSuggestions)
+          .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+          .suggestFacultyForCourse(token, courseCode);
+      });
+
+      document.getElementById('confirmAssignBtn').addEventListener('click', function () {
+        const facultyId = document.getElementById('facultySelect').value;
+        if (!facultyId) { alert('Choose a faculty member.'); return; }
+
+        const onDone = function (res) {
+          assignModal.hide();
+          showAlert(res.warning || 'Assigned successfully.', res.warning ? 'warning' : 'success');
+          loadAll();
+          if (document.getElementById('sectionsModal').classList.contains('show')) {
+            openSections(assignContext.courseCode);
+          }
+        };
+
+        if (assignContext.mode === 'section') {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(function (err) { alert(err.message); })
+            .assignFacultyToSection(token, assignContext.courseCode, assignContext.section, facultyId);
+        } else {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(function (err) { alert(err.message); })
+            .assignFacultyToCourse(token, assignContext.courseCode, facultyId);
+        }
+      });
+
+      document.getElementById('saveSectionsBtn').addEventListener('click', function () {
+        const courseCode = document.getElementById('sectionsCourseLabel').dataset.code;
+        const csv = document.getElementById('sectionsInput').value;
+        google.script.run
+          .withSuccessHandler(function () { showAlert('Section list updated.', 'success'); loadCourses(); openSections(courseCode); })
+          .withFailureHandler(function (err) { alert(err.message); })
+          .updateCourseSections(token, courseCode, csv);
+      });
+    }
+
+    function loadAll() { loadCourses(); loadFaculty(); }
+
+    function loadCourses() {
+      google.script.run
+        .withSuccessHandler(function (courses) {
+          const body = document.getElementById('coursesBody');
+          if (!courses.length) { body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No courses.</td></tr>'; return; }
+          body.innerHTML = courses.map(function (c) {
+            const total = c.lectureHours + c.practicalHours;
+            const facultyLabel = c.facultyId ? c.facultyName : '<span class="unassigned">Unassigned</span>';
+            const sectionsLabel = c.sectionCount + (c.hasSectionOverrides ? ' <span class="badge bg-warning text-dark">custom</span>' : '');
+            const clearBtn = c.facultyId
+              ? '<button class="btn btn-sm btn-outline-secondary ms-1" onclick="clearDefaultFaculty(\'' + c.courseCode + '\')" title="Clear default faculty">&times;</button>' : '';
+            return '<tr><td>' + c.courseCode + '</td><td>' + c.courseName + '</td><td>' + total + '</td>' +
+                   '<td>' + facultyLabel + '</td>' +
+                   '<td><span class="expand-btn" onclick="openSections(\'' + c.courseCode + '\')">' + sectionsLabel + ' <span class="material-icons" style="font-size:14px;">open_in_new</span></span></td>' +
+                   '<td><button class="btn btn-sm btn-outline-dark" onclick="openAssign(\'' + c.courseCode + '\',\'' + c.courseName.replace(/'/g, "\\'") + '\')">' +
+                   (c.facultyId ? 'Reassign default' : 'Assign default') + '</button>' + clearBtn + '</td></tr>';
+          }).join('');
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getCoursesForProgramme(token, currentProgramme);
+    }
+
+    function loadFaculty() {
+      google.script.run
+        .withSuccessHandler(function (faculty) {
+          allFaculty = faculty;
+          const el = document.getElementById('facultyList');
+          el.innerHTML = faculty.map(function (f) {
+            const pct = Math.min(100, Math.round((f.currentLoadHours / (f.maxLecturesPerWeek || 1)) * 100));
+            return '<div class="mb-3">' +
+              '<div class="d-flex justify-content-between small"><span>' + f.facultyName + '</span><span>' + f.currentLoadHours + ' / ' + f.maxLecturesPerWeek + ' hrs (' + f.assignedSectionCount + ' sections)</span></div>' +
+              '<div class="load-bar"><div class="load-bar-fill' + (f.overloaded ? ' over' : '') + '" style="width:' + pct + '%"></div></div>' +
+            '</div>';
+          }).join('');
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getFacultyForProgramme(token, currentProgramme);
+    }
+
+    function openAssign(courseCode, courseName, section) {
+      assignContext = section ? { mode: 'section', courseCode: courseCode, section: section } : { mode: 'course', courseCode: courseCode };
+      document.getElementById('assignModalTitle').textContent = section ? (courseCode + ' — ' + section) : (courseCode + ' — ' + courseName + ' (default)');
+      document.getElementById('suggestions').innerHTML = '';
+      const sel = document.getElementById('facultySelect');
+      sel.innerHTML = allFaculty.map(function (f) {
+        return '<option value="' + f.facultyId + '">' + f.facultyName + ' (' + f.currentLoadHours + '/' + f.maxLecturesPerWeek + ' hrs)</option>';
+      }).join('');
+      assignModal.show();
+    }
+
+    function openSections(courseCode) {
+      google.script.run
+        .withSuccessHandler(function (sections) {
+          document.getElementById('sectionsCourseLabel').textContent = courseCode;
+          document.getElementById('sectionsCourseLabel').dataset.code = courseCode;
+          document.getElementById('sectionsInput').value = '';
+          const body = document.getElementById('sectionDetailBody');
+          body.innerHTML = sections.map(function (s) {
+            const unassign = s.isOverride
+              ? '<button class="btn btn-sm btn-outline-secondary" onclick="removeSectionOverride(\'' + courseCode + '\',\'' + s.section + '\')">Use default</button>'
+              : '';
+            return '<tr><td>' + s.section + (s.isOverride ? ' <span class="badge bg-warning text-dark">override</span>' : '') + '</td>' +
+                   '<td>' + s.facultyName + '</td>' +
+                   '<td><button class="btn btn-sm btn-outline-dark me-1" onclick="openAssign(\'' + courseCode + '\',\'\',\'' + s.section + '\')">Assign</button>' + unassign + '</td></tr>';
+          }).join('');
+          sectionsModal.show();
+        })
+        .withFailureHandler(function (err) { showAlert(err.message, 'danger'); })
+        .getCourseSections(token, courseCode);
+    }
+
+    function clearDefaultFaculty(courseCode) {
+      if (!confirm('Clear the default faculty for this course? Any section without its own override will show as Unassigned.')) return;
+      google.script.run
+        .withSuccessHandler(function () { showAlert('Default faculty cleared.', 'success'); loadAll(); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .unassignFacultyFromCourse(token, courseCode);
+    }
+
+    function removeSectionOverride(courseCode, section) {
+      google.script.run
+        .withSuccessHandler(function () { showAlert('Section now follows the course default again.', 'success'); loadCourses(); openSections(courseCode); })
+        .withFailureHandler(function (err) { alert(err.message); })
+        .unassignFacultyFromSection(token, courseCode, section);
+    }
+
+    function renderSuggestions(list) {
+      const el = document.getElementById('suggestions');
+      el.innerHTML = list.map(function (s) {
+        const tag = s.specializationMatch ? '<span class="badge bg-success me-1">spec match</span>' : '';
+        const warn = s.wouldExceedMax ? '<span class="badge bg-danger me-1">at/over max</span>' : '';
+        return '<div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center">' +
+          '<div><strong>' + s.facultyName + '</strong> ' + tag + warn +
+          '<br><small class="text-muted">' + s.currentLoadHours + ' / ' + s.maxLecturesPerWeek + ' hrs/week · ' + s.specialization + '</small></div>' +
+          '<button class="btn btn-sm btn-outline-dark" onclick="document.getElementById(\'facultySelect\').value=\'' + s.facultyId + '\'">Select</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alertBox');
+      box.className = 'alert alert-' + type;
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
